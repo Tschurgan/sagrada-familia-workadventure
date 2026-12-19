@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tileset version="1.10" tiledversion="1.11.0" name="terra" tilewidth="32" tileheight="32" tilecount="2772" columns="84"><image source="terra.png" width="2688" height="1056"/></tileset>
