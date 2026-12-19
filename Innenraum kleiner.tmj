@@ -1411,8 +1411,17 @@
          "tilewidth":32
         }, 
         {
+         "columns":84,
          "firstgid":19968,
-         "source":"tilesets\/Konsolen\/terra.tsx"
+         "image":"tilesets\/Konsolen\/terra.png",
+         "imageheight":1056,
+         "imagewidth":2688,
+         "margin":0,
+         "name":"terra",
+         "spacing":0,
+         "tilecount":2772,
+         "tileheight":32,
+         "tilewidth":32
         }],
  "tilewidth":32,
  "type":"map",
