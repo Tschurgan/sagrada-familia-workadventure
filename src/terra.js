@@ -76,3 +76,41 @@
         }, STEP_MS);
     }).catch(err => console.error("Terra-Leinwand: Initialisierung fehlgeschlagen.", err));
 })();
+
+// Terra-Fonds-Uhr: eigener, unabhängiger Initialisierungsschritt.
+// Die im Tiled-Original vorhandene Website wird wieder sichtbar gemacht.
+// Falls der veröffentlichte Kartenstand das Objekt nicht mehr kennt, wird
+// ein Website-Objekt an exakt seiner ursprünglichen Position erstellt.
+(() => {
+    const NAME = "terraFondsUhr";
+    const URL = "https://affentennis.com/?wagt_board=1";
+    const POSITION = { x: 991, y: 129, width: 384, height: 256 };
+
+    WA.onInit().then(async () => {
+        let clock;
+        try {
+            clock = await WA.room.website.get(NAME);
+        } catch (error) {
+            console.info("Terra-Fonds-Uhr: Kartenobjekt nicht gefunden, erstelle Ersatz.", error);
+        }
+
+        if (clock) {
+            // Der URL-Wechsel stößt das Laden des Iframes explizit an.
+            // Ein einmaliger Cache-Buster verhindert einen alten Leerzustand.
+            clock.url = URL + "&wa_clock_refresh=" + Date.now();
+            clock.visible = true;
+            console.info("Terra-Fonds-Uhr: Vorhandenes Objekt aktiviert.");
+        } else {
+            WA.room.website.create({
+                name: NAME + "_runtime",
+                url: URL,
+                position: POSITION,
+                origin: "map",
+                scale: 1,
+                visible: true,
+                allowApi: false,
+            });
+            console.info("Terra-Fonds-Uhr: Website an Originalposition erstellt.");
+        }
+    }).catch(error => console.error("Terra-Fonds-Uhr: Website konnte nicht aktiviert werden.", error));
+})();
