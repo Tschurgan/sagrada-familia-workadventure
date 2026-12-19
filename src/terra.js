@@ -1,16 +1,78 @@
-// Position der linken oberen Kachel des Gestells in Tiled:
-const X=62,Y=23, LAYER='above/TerraLeinwand';
-const SENSOR={x:(X+6)*32,y:(Y+11)*32,r:96};
-WA.onInit().then(async()=>{
- const map=await WA.room.getTiledMap();
- const ts=map.tilesets.find(t=>t.name==='terra'||/(^|\/)terra\.(tsx|json)$/.test(t.source||''));
- if(!ts) throw Error('Tileset terra fehlt');
- let frame=0, target=0, lastSeen=-Infinity, own;
- function draw(n){const tiles=[]; for(let y=0;y<11;y++)for(let x=0;x<12;x++)tiles.push({x:X+x,y:Y+y,layer:LAYER,tile:ts.firstgid+(Math.floor(n/7)*11+y)*84+(n%7)*12+x}); WA.room.setTiles(tiles);}
- draw(0);
- own=await WA.player.getPosition();
- WA.player.onPlayerMove(p=>{own=p;});
- await WA.players.configureTracking({players:true,movement:true});
- const near=p=>p&&Math.hypot(p.x-SENSOR.x,p.y-SENSOR.y)<=SENSOR.r;
- setInterval(()=>{if(near(own)||Array.from(WA.players.list()).some(p=>near(p.position)))lastSeen=Date.now(); target=Date.now()-lastSeen<5000?20:0; if(frame!==target){frame+=Math.sign(target-frame);draw(frame);}},100);
-}).catch(e=>console.error('Terra-Leinwand:',e));
+// Terra-Leinwand – Animationsschichten statt dynamischer Kachel-IDs.
+// Die Karte enthält die 21 Phasen im Ordner "above".
+(() => {
+    const X = 62, Y = 23;
+    const SENSOR = { x: (X + 6) * 32, y: (Y + 11) * 32, r: 96 };
+    const STEP_MS = 100;
+    const HOLD_MS = 5000;
+    const LAST_FRAME = 20;
+    const layerName = n => n === 0
+        ? "above/TerraLeinwand"
+        : "above/TerraLeinwand_" + String(n).padStart(2, "0");
+
+    const nearSensor = p => !!p && Number.isFinite(p.x) && Number.isFinite(p.y)
+        && Math.hypot(p.x - SENSOR.x, p.y - SENSOR.y) <= SENSOR.r;
+
+    // Fehler der Leinwand werden separat behandelt. Keine Änderungen an Uhr,
+    // eingebetteten Webseiten, Konsole, Variablen oder anderen Kartenschichten.
+    WA.onInit().then(async () => {
+        const map = await WA.room.getTiledMap();
+        const above = map.layers.find(l => l.type === "group" && l.name === "above");
+        for (let n = 0; n <= LAST_FRAME; n++) {
+            const shortName = layerName(n).split("/").pop();
+            if (!above?.layers?.some(l => l.type === "tilelayer" && l.name === shortName)) {
+                throw new Error("Animationsschicht fehlt: " + layerName(n) +
+                    ". Bitte auch die reparierte TMJ-Datei hochladen.");
+            }
+        }
+
+        let frame = 0;
+        let lastNear = -Infinity;
+        let own = await WA.player.getPosition();
+        let remoteTracking = false;
+        WA.player.onPlayerMove(p => { own = p; });
+
+        // Startzustand auch bei erneutem Laden eindeutig setzen.
+        WA.room.showLayer(layerName(0));
+        for (let n = 1; n <= LAST_FRAME; n++) WA.room.hideLayer(layerName(n));
+
+        // Eigener Avatar funktioniert auch ohne Mehrspieler-Tracking.
+        if (WA.players && typeof WA.players.configureTracking === "function") {
+            Promise.resolve().then(() =>
+                WA.players.configureTracking({ players: true, movement: true })
+            ).then(() => { remoteTracking = true; }).catch(err => {
+                console.warn("Terra-Leinwand: Mitspieler-Tracking nicht verfügbar.", err);
+            });
+        }
+
+        function showFrame(next) {
+            WA.room.showLayer(layerName(next));
+            WA.room.hideLayer(layerName(frame));
+            frame = next;
+        }
+
+        console.info("Terra-Leinwand: bereit. 21 Animationsschichten gefunden.");
+        const timer = setInterval(() => {
+            try {
+                let near = nearSensor(own);
+                if (!near && remoteTracking) {
+                    try {
+                        for (const player of WA.players.list()) {
+                            if (nearSensor(player.position)) { near = true; break; }
+                        }
+                    } catch (err) {
+                        remoteTracking = false;
+                        console.warn("Terra-Leinwand: Nur eigener Avatar wird verfolgt.", err);
+                    }
+                }
+                const now = Date.now();
+                if (near) lastNear = now;
+                const target = now - lastNear < HOLD_MS ? LAST_FRAME : 0;
+                if (frame !== target) showFrame(frame + Math.sign(target - frame));
+            } catch (err) {
+                clearInterval(timer);
+                console.error("Terra-Leinwand: Animationsfehler.", err);
+            }
+        }, STEP_MS);
+    }).catch(err => console.error("Terra-Leinwand: Initialisierung fehlgeschlagen.", err));
+})();
